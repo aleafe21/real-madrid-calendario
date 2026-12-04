@@ -1,15 +1,17 @@
 {
   "status": "ok",
-  "source_events": 51,
-  "published_events": 47,
+  "source_events": 52,
+  "published_events": 48,
   "excluded_events": 4,
-  "provisional_events": 20,
+  "provisional_events": 21,
   "changes": {
-    "added": [],
+    "added": [
+      "🏟⚽ Real Ávila vs Real Madrid"
+    ],
     "modified": [],
     "removed": []
   },
   "source": "https://publish.realmadrid.com/content/sling/app-servlets/realmadrid/ical.3kq9cckrnlogidldtdie2fkbl.es-es.ics",
-  "checked_at_utc": "2026-12-03T12:34:22.513696Z",
+  "checked_at_utc": "2026-12-04T19:01:29.671535Z",
   "calendar": "real-madrid.ics"
 }

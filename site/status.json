@@ -6,10 +6,12 @@
   "provisional_events": 19,
   "changes": {
     "added": [],
-    "modified": [],
+    "modified": [
+      "🏟⚽ Real Sociedad vs Real Madrid"
+    ],
     "removed": []
   },
   "source": "https://publish.realmadrid.com/content/sling/app-servlets/realmadrid/ical.3kq9cckrnlogidldtdie2fkbl.es-es.ics",
-  "checked_at_utc": "2026-12-14T01:52:49.029066Z",
+  "checked_at_utc": "2026-12-15T07:37:47.410623Z",
   "calendar": "real-madrid.ics"
 }

@@ -1,4 +1,5 @@
 name: Actualizar calendario
+run-name: ${{ (github.event.schedule == '17 12 1 * *' || inputs.revisar_champions) && 'Revisión mensual del calendario' || 'Actualizar calendario del Real Madrid' }}
 
 on:
   schedule:

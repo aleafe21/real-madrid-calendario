@@ -1,0 +1,62 @@
+name: Aviso de fechas de Champions
+run-name: ${{ inputs.probar_aviso && 'Prueba de notificación de Champions' || 'Comprobar fechas de Champions en el calendario' }}
+
+on:
+  schedule:
+    - cron: "17 11 * * *"
+  workflow_dispatch:
+    inputs:
+      probar_aviso:
+        description: Enviar un aviso de prueba sin publicar ni cambiar el calendario
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: champions-alerts
+  cancel-in-progress: false
+
+jobs:
+  check-public-calendar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Aviso de prueba
+        if: inputs.probar_aviso
+        run: |
+          echo '## Prueba de notificación de Champions. Resultado simulado.' >> "$GITHUB_STEP_SUMMARY"
+          echo '::error title=Prueba de aviso::Notificación de prueba. Calendario intacto.'
+          exit 1
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Detectar fechas pendientes de UEFA
+        id: review
+        run: python -m scripts.review_champions --alert-public
+      - name: Comprobar si el aviso ya se envió
+        id: previous
+        if: steps.review.outputs.alert_key != ''
+        continue-on-error: true
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/champions-alert.txt
+          key: champions-alert-${{ steps.review.outputs.alert_key }}
+          lookup-only: true
+      - name: Preparar registro del aviso nuevo
+        if: steps.review.outputs.alert_key != '' && steps.previous.outputs.cache-hit != 'true'
+        run: touch "$RUNNER_TEMP/champions-alert.txt"
+      - name: Guardar registro del aviso nuevo
+        if: steps.review.outputs.alert_key != '' && steps.previous.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/champions-alert.txt
+          key: champions-alert-${{ steps.review.outputs.alert_key }}
+      - name: Notificar fechas ausentes del calendario público
+        if: steps.review.outputs.alert_key != '' && steps.previous.outputs.cache-hit != 'true'
+        run: |
+          echo '::error title=Fechas de UEFA pendientes::Hay una fecha u horario de Champions que aún no aparece en el calendario público. Abrí el resumen de esta ejecución para ver el partido.'
+          exit 1

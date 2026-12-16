@@ -31,6 +31,8 @@ El workflow prepara el calendario y publica el artefacto en un job posterior. Si
 
 El día 1 de cada mes a las 09:17 de Buenos Aires (12:17 UTC), GitHub Actions contrasta los próximos cruces de Champions con UEFA y compara el calendario del club con el público. Solo publica si hay cambios en el feed oficial del club. Las diferencias con UEFA quedan en el resumen de la ejecución. Para probar esta ruta desde **Run workflow**, marcar **Revisar UEFA y publicar solo si hay cambios pendientes**.
 
+GitHub Actions avisa si falla la revisión mensual. El workflow **Aviso de fechas de Champions** compara UEFA con el calendario público cada día a las 08:17 de Buenos Aires (11:17 UTC). Si detecta una fecha u horario que falta, marca la ejecución como fallida y deja el partido en el resumen. Evita repetir el mismo aviso mientras GitHub conserva su registro. Los avisos se entregan según las [preferencias de notificación de GitHub Actions](https://github.com/settings/notifications).
+
 ## Fuente y reglas
 
 - Fuente: feed iCalendar oficial del Real Madrid.

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Contrasta próximos cruces de Champions y detecta cambios publicables."""
 
+import argparse
 import json
 import os
 import re
 import sys
 import unicodedata
 from datetime import date, datetime, timezone
+from hashlib import sha256
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -97,15 +99,54 @@ def report(lines):
             stream.write(output)
 
 
-def main():
-    published = read_source(f"{PUBLIC_SITE}/real-madrid.ics")
+def set_workflow_output(name, value):
+    if output := os.environ.get("GITHUB_OUTPUT"):
+        with Path(output).open("a", encoding="utf-8") as stream:
+            stream.write(f"{name}={value}\n")
+
+
+def check_uefa(calendar, lines, *, alert_public=False):
+    target = "calendario público" if alert_public else "feed del club"
+    today = datetime.now(timezone.utc).date()
+    try:
+        missing = missing_fixtures(read_uefa_matches(today), calendar, today)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        report([*lines, "", f"No se pudo verificar UEFA y el {target}: {error}"])
+        return 0 if alert_public else 1
+    if not missing:
+        report([*lines, "", "Sin discrepancias en los próximos cruces confirmados por UEFA."])
+        return 0
+
+    report([*lines, "", f"Cruces con fecha u horario de UEFA pendientes en el {target}:",
+            *(f"- {match}" for match in missing), "",
+            "[Partidos en UEFA](https://www.uefa.com/uefachampionsleague/clubs/50051/matches/) · "
+            f"[Calendario público]({PUBLIC_SITE}/real-madrid.ics)"])
+    if alert_public:
+        fingerprint = "\n".join(sorted(set(missing)))
+        set_workflow_output("alert_key", sha256(fingerprint.encode("utf-8")).hexdigest())
+        return 0
+    return 1
+
+
+def main(*, alert_public=False):
+    public_url = f"{PUBLIC_SITE}/real-madrid.ics"
+    if alert_public:
+        lines = ["## Aviso de fechas de Champions League"]
+        try:
+            published = read_source(public_url)
+            if not parse_events(published):
+                raise ValueError("El calendario público está vacío")
+        except (OSError, ValueError) as error:
+            report([*lines, "", f"No se pudo verificar el calendario público: {error}"])
+            return 0
+        return check_uefa(published, lines, alert_public=True)
+
+    published = read_source(public_url)
     status = json.loads(read_source(f"{PUBLIC_SITE}/status.json"))
     if status.get("status") != "ok" or status.get("published_events") != len(parse_events(published)):
         raise ValueError("El calendario público y su estado no coinciden")
     calendar, changes, _ = build_calendar(read_source(DEFAULT_SOURCE), published)
-    if output := os.environ.get("GITHUB_OUTPUT"):
-        with Path(output).open("a", encoding="utf-8") as stream:
-            stream.write(f"publish={str(changes.has_changes).lower()}\n")
+    set_workflow_output("publish", str(changes.has_changes).lower())
 
     lines = ["## Revisión mensual de Champions League", ""]
     if changes.has_changes:
@@ -113,23 +154,15 @@ def main():
                      f"{len(changes.modified)} cambios y {len(changes.removed)} bajas.")
     else:
         lines.append("El calendario público ya coincide con el del club.")
-    today = datetime.now(timezone.utc).date()
-    try:
-        missing = missing_fixtures(read_uefa_matches(today), calendar.decode("utf-8"), today)
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        report([*lines, "", f"No se pudo verificar UEFA: {error}"])
-        return 1
-    if missing:
-        report([*lines, "", "Cruces con fecha u horario de UEFA pendientes en el feed del club:",
-                *(f"- {match}" for match in missing)])
-        return 1
-    report([*lines, "", "Sin discrepancias en los próximos cruces confirmados por UEFA."])
-    return 0
+    return check_uefa(calendar.decode("utf-8"), lines)
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--alert-public", action="store_true", help="Buscar fechas de UEFA ausentes del feed público")
+    args = parser.parse_args()
     try:
-        sys.exit(main())
+        sys.exit(main(alert_public=args.alert_public))
     except (OSError, ValueError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         sys.exit(1)

@@ -1,8 +1,12 @@
 import importlib.util
 import sys
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timedelta, timezone
+from io import StringIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,6 +70,64 @@ class CalendarTests(unittest.TestCase):
         duplicate = FIXTURE.replace("UID:champions-1@realmadrid.com", "UID:liga-1@realmadrid.com")
         with self.assertRaisesRegex(ValueError, "UID duplicado"):
             self.build(duplicate)
+
+    def test_invalid_source_preserves_calendar_and_status(self):
+        calendar, _, _ = self.build()
+        excluded = [event for event in MODULE.parse_events(FIXTURE) if MODULE.excluded_event(event)]
+        duplicate = FIXTURE.replace("UID:champions-1@realmadrid.com", "UID:liga-1@realmadrid.com")
+        cases = [
+            ("HTML", "<html>En mantenimiento</html>", "VCALENDAR completo"),
+            ("vacío", "", "VCALENDAR completo"),
+            ("sin eventos", "BEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR\n", "partidos oficiales"),
+            ("truncado", FIXTURE.replace("END:VCALENDAR", ""), "VCALENDAR completo"),
+            ("solo excluidos", MODULE.render_calendar(excluded).decode("utf-8"), "partidos oficiales"),
+            ("UID duplicado", duplicate, "UID duplicado"),
+            ("sin conexión", TimeoutError("Tiempo de espera agotado"), "Tiempo de espera agotado"),
+        ]
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "real-madrid.ics"
+            status = Path(directory) / "status.json"
+            previous_status = b'{"status": "ok"}\n'
+            output.write_bytes(calendar)
+            status.write_bytes(previous_status)
+            for name, response, error in cases:
+                with self.subTest(source=name), patch.object(MODULE, "read_source") as read_source:
+                    if isinstance(response, Exception):
+                        read_source.side_effect = response
+                    else:
+                        read_source.return_value = response
+                    with redirect_stderr(StringIO()) as stderr, redirect_stdout(StringIO()):
+                        self.assertEqual(MODULE.main(["--update", "--output", str(output)]), 1)
+                    self.assertIn(error, stderr.getvalue())
+                    self.assertEqual(output.read_bytes(), calendar)
+                    self.assertEqual(status.read_bytes(), previous_status)
+
+    def test_champions_fixture_addition_and_kickoff_change(self):
+        uid = "champions-new@realmadrid.com"
+        new_event = "\n".join([
+            "BEGIN:VEVENT",
+            f"UID:{uid}",
+            "SUMMARY:Real Madrid vs Ajax",
+            "DESCRIPTION:Champions League",
+            "DTSTART:20270119T000000Z",
+            "END:VEVENT",
+            "END:VCALENDAR",
+        ])
+        original, _, _ = self.build()
+        source = FIXTURE.replace("END:VCALENDAR", new_event)
+        added, changes, _ = self.build(source, original.decode("utf-8"))
+        self.assertEqual(changes.added, (uid,))
+        confirmed_source = source.replace("20270119T000000Z", "20270119T200000Z")
+        confirmed, changes, _ = self.build(confirmed_source, added.decode("utf-8"), hour=13)
+        self.assertEqual(changes.modified, (uid,))
+        self.assertEqual(changes.added, ())
+        self.assertEqual(changes.removed, ())
+        event = MODULE.index_events(MODULE.parse_events(confirmed.decode("utf-8")))[uid]
+        self.assertEqual(MODULE.property_value(event, "DTSTART"), "20270119T200000Z")
+        self.assertEqual(MODULE.property_value(event, "SEQUENCE"), "1")
+        repeated, changes, _ = self.build(confirmed_source, confirmed.decode("utf-8"), hour=14)
+        self.assertEqual(repeated, confirmed)
+        self.assertFalse(changes.has_changes)
 
     def test_confirmed_utc_time_converts_for_madrid_and_buenos_aires(self):
         kickoff = datetime(2026, 9, 4, 19, tzinfo=timezone.utc)

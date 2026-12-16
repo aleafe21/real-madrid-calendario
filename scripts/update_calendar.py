@@ -63,11 +63,19 @@ def property_value(lines: list[str], name: str) -> str | None:
 
 
 def parse_events(text: str) -> list[list[str]]:
+    lines = [line.strip("\ufeff") for line in unfold_ics(text) if line.strip()]
+    if (
+        lines[:1] != ["BEGIN:VCALENDAR"]
+        or lines[-1:] != ["END:VCALENDAR"]
+        or lines.count("BEGIN:VCALENDAR") != 1
+        or lines.count("END:VCALENDAR") != 1
+    ):
+        raise ValueError("La fuente iCalendar debe tener un único VCALENDAR completo")
+
     events: list[list[str]] = []
     current: list[str] | None = None
     nested_depth = 0
-    for raw_line in unfold_ics(text):
-        line = raw_line.strip("\ufeff")
+    for line in lines[1:-1]:
         if line == "BEGIN:VEVENT":
             if current is not None:
                 raise ValueError("VEVENT anidado no válido")
@@ -294,8 +302,11 @@ def build_calendar(
     now: datetime | None = None,
 ) -> tuple[bytes, ChangeSet, dict[str, object]]:
     source_events = parse_events(source_text)
+    index_events(source_events)
     excluded = [event for event in source_events if excluded_event(event)]
     included = [event for event in source_events if not excluded_event(event)]
+    if not included:
+        raise ValueError("La fuente iCalendar no contiene partidos oficiales")
     normalized = [normalize_event(event) for event in included]
     normalized_events = [event for event, _ in normalized]
     provisional_count = sum(1 for _, provisional in normalized if provisional)

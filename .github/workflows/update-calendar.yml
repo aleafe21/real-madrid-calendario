@@ -12,23 +12,22 @@ on:
       - "site/index.html"
       - ".github/workflows/update-calendar.yml"
 
-permissions:
-  contents: write
-  pages: write
-  id-token: write
-
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  update-and-deploy:
+  prepare-calendar:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: write
+    outputs:
+      artifact_name: ${{ steps.artifact.outputs.name }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
@@ -43,14 +42,42 @@ jobs:
           git add site/real-madrid.ics site/status.json
           git diff --cached --quiet || git commit -m "chore: actualizar calendario"
           git push
+      - name: Nombrar artefacto Pages
+        id: artifact
+        run: echo "name=github-pages-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+      - name: Preparar artefacto Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          name: ${{ steps.artifact.outputs.name }}
+          path: site
+
+  deploy-calendar:
+    needs: prepare-calendar
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.retry.outputs.page_url || steps.deployment.outputs.page_url }}
+    steps:
       - name: Configurar GitHub Pages
         uses: actions/configure-pages@v5
         with:
           enablement: true
-      - name: Preparar artefacto Pages
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
       - name: Publicar GitHub Pages
         id: deployment
+        continue-on-error: true
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.prepare-calendar.outputs.artifact_name }}
+      - name: Esperar antes de reintentar la publicación
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 60
+      - name: Reintentar publicación en GitHub Pages
+        id: retry
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.prepare-calendar.outputs.artifact_name }}

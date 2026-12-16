@@ -27,9 +27,12 @@ python -m unittest discover -s tests -v
 
 El workflow consulta el calendario diariamente a las 10:17 UTC y también admite ejecución manual. GitHub puede desactivar workflows programados en repositorios públicos sin actividad durante 60 días; en ese caso, reactivarlo desde **Actions**.
 
+El workflow prepara el calendario y publica el artefacto en un job posterior. Si Pages falla al publicar, espera 60 segundos y vuelve a intentarlo con el mismo artefacto. Si falla de nuevo, revisar **Actions** y lanzar una ejecución nueva desde `main`. El estado público muestra la última comprobación publicada.
+
 ## Fuente y reglas
 
 - Fuente: feed iCalendar oficial del Real Madrid.
+- Si la fuente no devuelve un calendario completo con partidos oficiales y UID únicos, se conserva el último calendario válido y se informa el error.
 - Se excluyen amistosos y entrenamientos según `DESCRIPTION` o `CATEGORIES`.
 - Horario `00:00 UTC` sin información adicional se interpreta como fecha provisional y se publica como día completo.
 - Eventos confirmados duran dos horas cuando la fuente no informa finalización.

@@ -3,7 +3,7 @@
   "source_events": 52,
   "published_events": 48,
   "excluded_events": 4,
-  "provisional_events": 19,
+  "provisional_events": 18,
   "changes": {
     "added": [],
     "modified": [
@@ -12,6 +12,6 @@
     "removed": []
   },
   "source": "https://publish.realmadrid.com/content/sling/app-servlets/realmadrid/ical.3kq9cckrnlogidldtdie2fkbl.es-es.ics",
-  "checked_at_utc": "2026-12-16T12:52:06.315696Z",
+  "checked_at_utc": "2026-12-16T12:59:40.177142Z",
   "calendar": "real-madrid.ics"
 }

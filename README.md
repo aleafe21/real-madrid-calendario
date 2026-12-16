@@ -29,6 +29,8 @@ El workflow consulta el calendario diariamente a las 10:17 UTC y también admite
 
 El workflow prepara el calendario y publica el artefacto en un job posterior. Si Pages falla al publicar, espera 60 segundos y vuelve a intentarlo con el mismo artefacto. Si falla de nuevo, revisar **Actions** y lanzar una ejecución nueva desde `main`. El estado público muestra la última comprobación publicada.
 
+El día 1 de cada mes a las 09:17 de Buenos Aires (12:17 UTC), GitHub Actions contrasta los próximos cruces de Champions con UEFA y compara el calendario del club con el público. Solo publica si hay cambios en el feed oficial del club. Las diferencias con UEFA quedan en el resumen de la ejecución. Para probar esta ruta desde **Run workflow**, marcar **Revisar UEFA y publicar solo si hay cambios pendientes**.
+
 ## Fuente y reglas
 
 - Fuente: feed iCalendar oficial del Real Madrid.

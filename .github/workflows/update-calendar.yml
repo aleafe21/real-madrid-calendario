@@ -3,7 +3,13 @@ name: Actualizar calendario
 on:
   schedule:
     - cron: "17 10 * * *"
+    - cron: "17 12 1 * *"
   workflow_dispatch:
+    inputs:
+      revisar_champions:
+        description: Revisar UEFA y publicar solo si hay cambios pendientes
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -17,13 +23,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  review-champions:
+    if: github.ref == 'refs/heads/main' && (github.event.schedule == '17 12 1 * *' || inputs.revisar_champions)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      publish: ${{ steps.review.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Contrastar UEFA, club y calendario público
+        id: review
+        run: python -m scripts.review_champions
+
   prepare-calendar:
-    if: github.ref == 'refs/heads/main'
+    needs: review-champions
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.review-champions.result == 'skipped' || needs.review-champions.outputs.publish == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     outputs:
       artifact_name: ${{ steps.artifact.outputs.name }}
+      calendar_sha256: ${{ steps.artifact.outputs.calendar_sha256 }}
+      status_sha256: ${{ steps.artifact.outputs.status_sha256 }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -42,9 +69,12 @@ jobs:
           git add site/real-madrid.ics site/status.json
           git diff --cached --quiet || git commit -m "chore: actualizar calendario"
           git push
-      - name: Nombrar artefacto Pages
+      - name: Identificar artefacto Pages y archivos
         id: artifact
-        run: echo "name=github-pages-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "name=github-pages-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+          echo "calendar_sha256=$(sha256sum site/real-madrid.ics | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          echo "status_sha256=$(sha256sum site/status.json | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - name: Preparar artefacto Pages
         uses: actions/upload-pages-artifact@v3
         with:
@@ -53,6 +83,7 @@ jobs:
 
   deploy-calendar:
     needs: prepare-calendar
+    if: ${{ !cancelled() && needs.prepare-calendar.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -81,3 +112,22 @@ jobs:
         uses: actions/deploy-pages@v4
         with:
           artifact_name: ${{ needs.prepare-calendar.outputs.artifact_name }}
+      - name: Verificar archivos públicos tras la revisión mensual
+        if: github.event.schedule == '17 12 1 * *' || inputs.revisar_champions
+        env:
+          CALENDAR_SHA256: ${{ needs.prepare-calendar.outputs.calendar_sha256 }}
+          STATUS_SHA256: ${{ needs.prepare-calendar.outputs.status_sha256 }}
+        run: |
+          cd "$RUNNER_TEMP"
+          site=https://aleafe21.github.io/real-madrid-calendario
+          for delay in 0 5 10 20; do
+            sleep "$delay"
+            version="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$delay"
+            if curl -fsS --max-time 15 "$site/real-madrid.ics?run=$version" -o real-madrid.ics &&
+               curl -fsS --max-time 15 "$site/status.json?run=$version" -o status.json &&
+               printf '%s  real-madrid.ics\n%s  status.json\n' "$CALENDAR_SHA256" "$STATUS_SHA256" | sha256sum --check; then
+              exit 0
+            fi
+          done
+          echo 'Los archivos públicos aún no coinciden con el artefacto publicado.' >&2
+          exit 1

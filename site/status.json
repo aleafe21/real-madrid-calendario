@@ -3,13 +3,15 @@
   "source_events": 53,
   "published_events": 49,
   "excluded_events": 4,
-  "provisional_events": 19,
+  "provisional_events": 18,
   "changes": {
     "added": [],
-    "modified": [],
+    "modified": [
+      "🏟⚽ Europa vs Real Madrid"
+    ],
     "removed": []
   },
   "source": "https://publish.realmadrid.com/content/sling/app-servlets/realmadrid/ical.3kq9cckrnlogidldtdie2fkbl.es-es.ics",
-  "checked_at_utc": "2026-12-20T15:40:40.391166Z",
+  "checked_at_utc": "2026-12-21T19:48:07.647407Z",
   "calendar": "real-madrid.ics"
 }
